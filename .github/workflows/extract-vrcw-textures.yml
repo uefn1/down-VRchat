@@ -85,7 +85,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh release view "$DESTINATION_TAG" --repo "$REPOSITORY" >/dev/null
+          if ! gh release view "$DESTINATION_TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            echo "Release '$DESTINATION_TAG' does not exist; creating it."
+            gh release create "$DESTINATION_TAG" --repo "$REPOSITORY" \
+              --title "Extracted textures ($DESTINATION_TAG)" \
+              --notes "Extracted Texture2D PNG assets from a user-provided VRCW. Individual PNG files; no ZIP archive."
+          fi
           existing_count=$(gh release view "$DESTINATION_TAG" --repo "$REPOSITORY" --json assets --jq '.assets | length')
           png_count=$(find textures -maxdepth 1 -type f -name '*.png' | wc -l | tr -d ' ')
           total=$((existing_count + png_count + 1))
