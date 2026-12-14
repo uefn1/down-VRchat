@@ -1,3 +1,4 @@
 # Add one VRChat world ID per line.
 # Example: wrld_00000000-0000-0000-0000-000000000000
 # Public world metadata is fetched for every valid ID in this file.
+wrld_2dfd7562-8127-4091-856b-f34a2947b22b
