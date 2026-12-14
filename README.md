@@ -46,3 +46,12 @@ APIが返すフィールドやパッケージURLはワールド・プラット�
 - VRChat APIの利用規約・レート制限に従ってください。
 - 取得したコンテンツの利用・保管・配布について、作者の許可とVRChatの規約を確認してください。
 - GitHub Releasesは公開リポジトリでは第三者も閲覧できます。許可のないアセットや個人情報をアップロードしないでください。
+
+## VRCW構造解析
+
+1. **Actions** タブで **Analyze VRCW release asset** を選びます。
+2. **Run workflow** を押します。
+3. Release tag は `kaguya`、Asset name は `VRChat_2dfd7562_PC_v8.vrcw` のまま実行します。
+4. 実行ログの Summary、または Actions の Artifacts から `vrcw-analysis-kaguya` を取得します。
+
+解析レポートにはファイルのSHA-256、Unityバージョン、内部ファイル数、Unityオブジェクトの型別件数、テクスチャ／スプライトの寸法を記録します。解析対象のモデル・画像・音声・スクリプト等の実データは抽出・保存しません。レポートArtifactの保存期間は14日です。
