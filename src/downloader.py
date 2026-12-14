@@ -165,7 +165,20 @@ def main() -> int:
             if isinstance(image_url, str) and image_url:
                 download_thumbnail(session, image_url, world_dir / "thumbnail")
 
-            packages = world.get("unityPackages") or []
+            raw_packages = world.get("unityPackages")
+            packages = raw_packages if isinstance(raw_packages, list) else []
+            package_urls_available = sum(
+                1 for package in packages
+                if isinstance(package, dict)
+                and isinstance(package.get("url"), str)
+                and bool(package.get("url"))
+            )
+            print(
+                f"[INFO] Package diagnostics for {world_id}: "
+                f"unityPackages_present={isinstance(raw_packages, list)}, "
+                f"packages_advertised={len(packages)}, "
+                f"package_urls_available={package_urls_available}"
+            )
             downloaded = 0
             if world_id in authorized_ids:
                 for package in packages:
@@ -176,12 +189,26 @@ def main() -> int:
             else:
                 print("[INFO] Metadata only: world ID is not in authorized_worlds.txt.")
 
+            if world_id not in authorized_ids:
+                skip_reason = "not_in_authorized_allowlist"
+            elif not packages:
+                skip_reason = "api_returned_no_unity_packages"
+            elif package_urls_available == 0:
+                skip_reason = "api_returned_packages_without_download_urls"
+            elif downloaded == 0:
+                skip_reason = "package_download_attempts_failed_or_were_skipped"
+            else:
+                skip_reason = None
+
             summary["worlds"].append({
                 "id": world_id,
                 "name": world.get("name"),
                 "authorName": world.get("authorName"),
                 "metadata": "downloaded",
                 "packages_downloaded": downloaded,
+                "packages_advertised": len(packages),
+                "package_urls_available": package_urls_available,
+                "package_skip_reason": skip_reason,
                 "package_download_policy": (
                     "authorized_allowlist" if world_id in authorized_ids else "metadata_only"
                 ),
