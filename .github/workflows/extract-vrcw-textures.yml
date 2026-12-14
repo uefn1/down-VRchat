@@ -1,0 +1,117 @@
+name: Extract VRCW textures to Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag containing the VRCW and receiving PNG assets"
+        required: true
+        default: "kaguya"
+        type: string
+      asset_name:
+        description: "Exact VRCW asset filename in that release"
+        required: true
+        default: "VRChat_2dfd7562_PC_v8.vrcw"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: extract-vrcw-textures-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  extract-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Download VRCW from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          ASSET_NAME: ${{ inputs.asset_name }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p input textures
+          gh release download "$RELEASE_TAG" \
+            --repo "$REPOSITORY" \
+            --pattern "$ASSET_NAME" \
+            --dir input
+          test -s "input/$ASSET_NAME"
+          ls -lh "input/$ASSET_NAME"
+
+      - name: Install extraction dependency
+        run: python -m pip install --disable-pip-version-check "UnityPy==1.25.4"
+
+      - name: Extract Texture2D images as PNG
+        env:
+          VRCW_PATH: input/${{ inputs.asset_name }}
+        run: |
+          python src/extract_vrcw_textures.py \
+            --input "$VRCW_PATH" \
+            --output-dir textures
+
+      - name: Upload each PNG directly to the same Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # GitHub Releases allow at most 1,000 assets per release.
+          existing_count=$(gh release view "$RELEASE_TAG" --repo "$REPOSITORY" --json assets --jq '.assets | length')
+          png_count=$(find textures -maxdepth 1 -type f -name '*.png' | wc -l | tr -d ' ')
+          total=$((existing_count + png_count + 1))
+          echo "Existing assets: $existing_count"
+          echo "PNG files to upload: $png_count"
+          echo "Including manifest, projected total: $total"
+          if [ "$total" -gt 1000 ]; then
+            echo "::error::Release asset limit would be exceeded (maximum 1,000 assets)."
+            exit 1
+          fi
+
+          # Upload small batches to avoid command-line length limits. Each PNG
+          # remains an individual Release asset; no ZIP archive is created.
+          mapfile -t files < <(find textures -maxdepth 1 -type f -name '*.png' -print | sort)
+          batch_size=25
+          for ((i=0; i<${#files[@]}; i+=batch_size)); do
+            batch=("${files[@]:i:batch_size}")
+            echo "Uploading PNG batch $((i / batch_size + 1))..."
+            gh release upload "$RELEASE_TAG" "${batch[@]}" \
+              --repo "$REPOSITORY" --clobber
+          done
+
+          gh release upload "$RELEASE_TAG" textures/textures-manifest.json \
+            --repo "$REPOSITORY" --clobber
+
+      - name: Add extraction summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f textures/textures-manifest.json ]; then
+            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          data = json.loads(Path("textures/textures-manifest.json").read_text(encoding="utf-8"))
+          print("# VRCW texture extraction")
+          print(f"- Texture2D objects: {data['texture2d_objects']}")
+          print(f"- PNG files extracted: {data['extracted_pngs']}")
+          print(f"- Skipped: {data['skipped']}")
+          print("- Upload format: individual PNG Release assets (not ZIP)")
+          PY
+          fi
