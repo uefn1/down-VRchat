@@ -1,0 +1,3 @@
+# Unity package downloads are attempted ONLY for IDs listed here.
+# Add a world only when you own it or have explicit permission from its creator.
+# Example: wrld_00000000-0000-0000-0000-000000000000
